@@ -3,7 +3,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Header, Depends, Query
+from fastapi import FastAPI, HTTPException, Header, Depends, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -29,8 +29,10 @@ app = FastAPI(title="DeltaIndex", lifespan=lifespan)
 def admin(authorization: str = Header(default="")):
     expected = os.getenv("ADMIN_TOKEN")
     if not expected:
-        raise HTTPException(503, "Set ADMIN_TOKEN to enable mutations")
-    if not secrets.compare_digest(authorization, "Bearer " + expected):
+        raise HTTPException(503, "Index operator access is unavailable")
+    if not secrets.compare_digest(
+        authorization.encode(), ("Bearer " + expected).encode()
+    ):
         raise HTTPException(401, "Invalid admin token")
 
 
@@ -88,6 +90,7 @@ def jobs(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
 @app.get("/search")
 @app.get("/search/explain")
 def search(
+    response: Response,
     q: str = Query(min_length=1, max_length=500),
     mode: Literal["keyword", "semantic", "hybrid"] = "hybrid",
     location: str = "",
@@ -97,17 +100,26 @@ def search(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     seniority: str = "",
-    profile_id: str | None = None,
+    profile_id: str | None = Query(default=None, max_length=36),
+    authorization: str = Header(default=""),
 ):
     weights = None
     if profile_id:
+        response.headers["Cache-Control"] = "private, no-store"
+        try:
+            admin(authorization)
+        except HTTPException as error:
+            error.headers = {"Cache-Control": "private, no-store"}
+            raise
         with index.engine.connect() as c:
             stored = c.execute(
                 text("SELECT preferences FROM profiles WHERE id=:id"),
                 {"id": profile_id},
             ).scalar()
         if not stored:
-            raise HTTPException(404, "Profile not found")
+            raise HTTPException(
+                404, "Profile not found", headers={"Cache-Control": "private, no-store"}
+            )
         pref = json.loads(stored)
         skills = skills or ",".join(pref["skills"])
         location = location or pref["location"]

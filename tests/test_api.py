@@ -4,6 +4,7 @@ os.environ["DATABASE_URL"] = "sqlite:///./test-api.db"
 os.environ["ADMIN_TOKEN"] = "test-token"
 from fastapi.testclient import TestClient
 from app.main import app
+import pytest
 
 
 def test_auth_ingest_search():
@@ -22,3 +23,20 @@ def test_auth_ingest_search():
         )
         assert c.get("/saved-searches", headers=h).json()
         assert c.get("/").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/search", "/search/explain"])
+def test_saved_profile_requires_operator_access(path):
+    with TestClient(app) as client:
+        headers = {"Authorization": "Bearer test-token"}
+        profile = client.post("/profiles", headers=headers, json={"skills": ["python"]})
+        assert profile.status_code == 200
+        query = {"q": "engineer", "profile_id": profile.json()["id"]}
+        authorized = client.get(path, params=query, headers=headers)
+        assert authorized.status_code == 200
+        assert authorized.headers["Cache-Control"] == "private, no-store"
+        for denied_headers in ({}, {"Authorization": "Bearer wrong-token"}):
+            denied = client.get(path, params=query, headers=denied_headers)
+            assert denied.status_code == 401
+            assert denied.headers["Cache-Control"] == "private, no-store"
+        assert client.get(path, params={"q": "engineer"}).status_code == 200
