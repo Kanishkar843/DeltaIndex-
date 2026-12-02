@@ -37,3 +37,12 @@ Public visitors: landing only. Authenticated owners: own records, exports and op
 ## Deployment hold
 
 Current live deployment is unchanged. No new security claim is made for it. Production rollout requires the managed-provider lifecycle, cross-user isolation, quota controls and deployed acceptance tests to pass. Backup availability, restore exercises and alerts are unverified.
+
+## Follow-up validation
+
+- Saved-profile searches require the existing operator token across both search routes. Those responses use private, no-store caching. Ordinary searches remain public.
+- Greenhouse responses stream with a 10 MB memory limit. The adapter closes an oversized response as soon as it crosses the cap and retries transient status codes or transport errors only. A read-only live request parsed 635 listings without persisting them.
+- The jobs list uses ordered SQL pagination. Tests cover adjacent pages using SQLite and PostgreSQL.
+- Backend suite: 15 passed. PostgreSQL/pgvector and Redis integration: 1 passed. The frontend passed type checking, lint, two tests, and the production build.
+
+Managed sign-in, per-user ownership, production quota enforcement, and isolated deployed acceptance remain open.
