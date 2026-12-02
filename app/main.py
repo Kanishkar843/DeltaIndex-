@@ -84,7 +84,7 @@ def status():
 
 @app.get("/jobs")
 def jobs(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
-    return index.jobs()[offset : offset + limit]
+    return index.jobs(limit=limit, offset=offset)
 
 
 @app.get("/search")

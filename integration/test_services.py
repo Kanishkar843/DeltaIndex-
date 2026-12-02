@@ -31,6 +31,10 @@ def test_real_postgres_vector_redis():
         )
     first = idx.ingest(source, rows, True)
     assert first["created"] == 12
+    first_page = idx.jobs(limit=2)
+    second_page = idx.jobs(limit=2, offset=2)
+    assert first_page + second_page == idx.jobs(limit=4)
+    assert len({job["id"] for job in first_page + second_page}) == 4
     assert idx.ingest(source, rows, True)["embeddings"] == 0
     q = "python backend " + uuid4().hex
     assert idx.search(q)["cache"] == "miss"

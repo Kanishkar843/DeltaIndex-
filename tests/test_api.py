@@ -17,6 +17,10 @@ def test_auth_ingest_search():
         assert result["results"] and all(r["job"]["remote"] for r in result["results"])
         assert c.get("/search", params={"q": "x", "mode": "invalid"}).status_code == 422
         assert c.get("/jobs", params={"limit": -1}).status_code == 422
+        first_page = c.get("/jobs", params={"limit": 2}).json()
+        second_page = c.get("/jobs", params={"limit": 2, "offset": 2}).json()
+        assert len(first_page) == len(second_page) == 2
+        assert first_page + second_page == c.get("/jobs", params={"limit": 4}).json()
         assert (
             c.post("/saved-searches", headers=h, json={"query": "python"}).status_code
             == 200

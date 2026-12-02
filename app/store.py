@@ -255,7 +255,16 @@ class Index:
         self.local_cache.clear()
         return stats
 
-    def jobs(self):
+    def jobs(self, *, limit=None, offset=0):
+        statement = (
+            "SELECT j.id,j.payload,j.updated_at,p.canonical_id,p.first_seen,p.last_seen "
+            "FROM jobs j LEFT JOIN job_postings p ON p.id=j.id "
+            "WHERE j.active=1 ORDER BY j.id"
+        )
+        params = {}
+        if limit is not None:
+            statement += " LIMIT :limit OFFSET :offset"
+            params = {"limit": limit, "offset": offset}
         with self.engine.connect() as c:
             return [
                 {
@@ -266,11 +275,7 @@ class Index:
                     "first_seen": r["first_seen"],
                     "last_seen": r["last_seen"],
                 }
-                for r in c.execute(
-                    text(
-                        "SELECT j.*,p.canonical_id,p.first_seen,p.last_seen FROM jobs j LEFT JOIN job_postings p ON p.id=j.id WHERE j.active=1 ORDER BY j.id"
-                    )
-                ).mappings()
+                for r in c.execute(text(statement), params).mappings()
             ]
 
     def search(
