@@ -145,3 +145,29 @@ def test_greenhouse_long_description_keeps_batch_and_provenance():
         "[Description shortened; see original job URL.]"
     )
     assert rows[0]["url"] == source_url and not rows[0]["synthetic"]
+
+
+def test_greenhouse_stops_reading_at_response_limit(monkeypatch):
+    from app import adapters
+
+    monkeypatch.setattr(adapters, "MAX_BOARD_BYTES", 8)
+    requested = []
+    closed = []
+
+    class Body(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b"12345678"
+            yield b"9"
+            pytest.fail("Download continued after the response crossed its limit")
+
+        def close(self):
+            closed.append(True)
+
+    def handler(request):
+        requested.append(request)
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, stream=Body())
+
+    with pytest.raises(AdapterError, match="response exceeds"):
+        greenhouse("demo", httpx.MockTransport(handler), lambda _: None)
+    assert len(requested) == len(closed) == 1
